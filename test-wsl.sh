@@ -13,7 +13,7 @@ done
 workspace="$(mktemp -d /tmp/sbm-wsl.XXXXXXXX)"
 trap 'rm -rf -- "$workspace"' EXIT
 mkdir "$workspace/SingBoxManager"
-tar --exclude=bin --exclude=obj --exclude=.vs --exclude=TestResults --exclude=artifacts -C "$source_dir" -cf - src deploy tests Directory.Build.props Directory.Packages.props NuGet.Config global.json SingBoxManager.slnx README.md README.fa.md | tar -C "$workspace/SingBoxManager" -xf -
+tar --exclude=bin --exclude=obj --exclude=.vs --exclude=TestResults --exclude=artifacts -C "$source_dir" -cf - src deploy tests install.sh Directory.Build.props Directory.Packages.props NuGet.Config global.json SingBoxManager.slnx README.md README.fa.md | tar -C "$workspace/SingBoxManager" -xf -
 for archive in sb.tgz caddy.tgz; do
     if [[ -f "$source_dir/$archive" ]]; then
         cp -- "$source_dir/$archive" "$workspace/"
