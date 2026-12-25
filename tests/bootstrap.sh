@@ -5,11 +5,27 @@ version=$(sed -n 's/.*<Version>\([^<]*\)<\/Version>.*/\1/p' Directory.Build.prop
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 mkdir "$work/bin" "$work/tmp" "$work/render" "$work/render/packaging" "$work/render/artifacts" "$work/payloads"
-cp install.sh RELEASE.md "$work/render/"
+cp install.sh "$work/render/"
 cp packaging/{render,bootstrap-command}.sh "$work/render/packaging/"
 printf 'test release\n' > "$work/render/artifacts/SBM-v$version-linux-x64.zip"
 GITHUB_REPOSITORY=OWNER/SBM bash "$work/render/packaging/render.sh" "$version"
 installer_sha=$(sha256sum "$work/render/artifacts/install.sh" | cut -d' ' -f1)
+python3 - <<'PYDOC'
+from pathlib import Path
+import re, shlex, subprocess
+commands = []
+for name in ("README.md", "README.fa.md"):
+    lines = Path(name).read_text().splitlines()
+    commands.append(next(line for line in lines if line.startswith("bash -c ") and "curl --proto" in line))
+assert commands[0] == commands[1], "Installer commands differ"
+args = shlex.split(commands[0])
+assert len(args) == 6 and args[:2] == ["bash", "-c"] and args[3] == "_"
+match = re.fullmatch(r"https://github\.com/([A-Za-z0-9_-]+/[A-Za-z0-9_.-]+)/releases/download/v(\d+\.\d+\.\d+)/install\.sh", args[4])
+assert match and re.fullmatch(r"[0-9a-f]{64}", args[5])
+expected = subprocess.check_output(["bash", "packaging/bootstrap-command.sh", *match.groups(), "curl", args[5]], text=True).strip()
+assert commands[0] == expected, "README installer differs from generated command"
+print("Both README installer commands match the generator.")
+PYDOC
 export TMPDIR="$work/tmp" PATH="$work/bin:$PATH" SBM_MARKER="$work/marker" SBM_PAYLOADS="$work/payloads"
 cat > "$SBM_PAYLOADS/valid" <<'PAYLOAD'
 read -r value
@@ -50,7 +66,6 @@ for downloader in curl wget; do
     command_for() { bash packaging/bootstrap-command.sh OWNER/SBM "$version" "$downloader" "$1"; }
     digest_for() { sha256sum "$SBM_PAYLOADS/$1" | cut -d' ' -f1; }
     grep -Fxq "$(command_for "$installer_sha")" "$work/render/artifacts/notes.md"
-    grep -Fxq "$(command_for INSTALLER_SHA256)" README.install.fa.md
     for mode in missing partial empty invalid tampered; do
         rm -f "$SBM_MARKER"
         expected=$(digest_for valid)

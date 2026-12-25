@@ -9,7 +9,7 @@ sed -e "s|@REPO@|$repo|" -e "s/@VERSION@/$version/" -e "s/@DIGEST@/$digest/" ins
 bash -n artifacts/install.sh
 installer_digest=$(sha256sum artifacts/install.sh | cut -d' ' -f1)
 {
-    cat RELEASE.md
+    printf '# SBM v%s\n\nRead the [English](https://github.com/%s/blob/v%s/README.md) or [Persian](https://github.com/%s/blob/v%s/README.fa.md) installation and upgrade guide.\n' "$version" "$repo" "$version" "$repo" "$version"
     printf '\n## Fresh install · Ubuntu x64 · root Bash\n\nOnly run an installer from a release you trust. The command downloads and verifies the complete script before running it.\n\n```bash\n'
     bash packaging/bootstrap-command.sh "$repo" "$version" curl "$installer_digest"
     printf '```\n\nIf curl is unavailable and wget is installed:\n\n```bash\n'

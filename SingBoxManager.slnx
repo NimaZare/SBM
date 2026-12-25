@@ -1,9 +1,7 @@
 <Solution>
   <Folder Name="/Guide/">
     <File Path="README.md" />
-    <File Path="README.install.fa.md" />
-    <File Path="UPGRADE.fa.md" />
-    <File Path="RELEASE.md" />
+    <File Path="README.fa.md" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/SingBoxManager.Domain/SingBoxManager.Domain.csproj" />

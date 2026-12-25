@@ -31,7 +31,7 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 mkdir "$work/SingBoxManager"
-tar --exclude=bin --exclude=obj --exclude=.vs --exclude=TestResults --exclude=artifacts -C "$base" -cf - src deploy tests Directory.Build.props Directory.Packages.props NuGet.Config global.json SingBoxManager.slnx README.md README.install.fa.md UPGRADE.fa.md RELEASE.md | tar -C "$work/SingBoxManager" -xf -
+tar --exclude=bin --exclude=obj --exclude=.vs --exclude=TestResults --exclude=artifacts -C "$base" -cf - src deploy tests Directory.Build.props Directory.Packages.props NuGet.Config global.json SingBoxManager.slnx README.md README.fa.md | tar -C "$work/SingBoxManager" -xf -
 cd "$work/SingBoxManager"
 mkdir -p "$state/config/tls" "$state/config/test-data" "$state/config/test-config"
 # Match the owner of the private bind mounts in this isolated recovery run.
