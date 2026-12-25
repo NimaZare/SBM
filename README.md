@@ -6,10 +6,10 @@ A C#/.NET 10 single-host CLI for Ubuntu Server 22.04/24.04 x64 with Docker Compo
 
 **Ubuntu Server 22.04/24.04 x64 · root Bash · fresh installation**
 
-Open [SBM v0.2.3 Release](https://github.com/NimaZare/SBM/releases/tag/v0.2.3) and copy the ready-to-run one-line command. Its exact installer checksum is generated when the Release is published. The following is the command template; replace `INSTALLER_SHA256` with that Release's checksum before running it.
+Copy and run the following command in an interactive root Bash session on a fresh server. It downloads the official [SBM v0.2.3 Release](https://github.com/NimaZare/SBM/releases/tag/v0.2.3) installer into a private temporary file, verifies its published SHA-256 checksum, and starts installation.
 
 ```bash
-bash -c 'set -e; umask 077; f=$(mktemp); cleanup() { rm -f -- "$f"; }; trap cleanup EXIT; curl --proto "=https" --proto-redir "=https" -fsSL --retry 2 --connect-timeout 15 --max-time 120 -o "$f" "$1" || { echo "SBM: installer download failed" >&2; exit 1; }; test -s "$f" || { echo "SBM: empty installer" >&2; exit 1; }; printf "%s  %s\n" "$2" "$f" | sha256sum -c --status - || { echo "SBM: installer checksum mismatch" >&2; exit 1; }; bash -n "$f" || { echo "SBM: invalid installer" >&2; exit 1; }; bash "$f"' _ 'https://github.com/NimaZare/SBM/releases/download/v0.2.3/install.sh' 'INSTALLER_SHA256'
+bash -c 'set -e; umask 077; f=$(mktemp); cleanup() { rm -f -- "$f"; }; trap cleanup EXIT; curl --proto "=https" --proto-redir "=https" -fsSL --retry 2 --connect-timeout 15 --max-time 120 -o "$f" "$1" || { echo "SBM: installer download failed" >&2; exit 1; }; test -s "$f" || { echo "SBM: empty installer" >&2; exit 1; }; printf "%s  %s\n" "$2" "$f" | sha256sum -c --status - || { echo "SBM: installer checksum mismatch" >&2; exit 1; }; bash -n "$f" || { echo "SBM: invalid installer" >&2; exit 1; }; bash "$f"' _ 'https://github.com/NimaZare/SBM/releases/download/v0.2.3/install.sh' '12ca0afb62cae8c61d117e71403021d3f15ddda788288f9f9ee3566116d22dc6'
 ```
 
 [راهنمای نصب کامل از صفر (فارسی)](README.install.fa.md) · [راهنمای ارتقای سرور موجود](UPGRADE.fa.md)
