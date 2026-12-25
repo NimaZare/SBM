@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/SingBoxManager.Domain/SingBoxManager.Domain.csproj" />
+  </ItemGroup>
+</Project>

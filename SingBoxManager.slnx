@@ -1,0 +1,18 @@
+<Solution>
+  <Folder Name="/Guide/">
+    <File Path="README.md" />
+    <File Path="README.install.fa.md" />
+    <File Path="UPGRADE.fa.md" />
+    <File Path="RELEASE.md" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/SingBoxManager.Domain/SingBoxManager.Domain.csproj" />
+    <Project Path="src/SingBoxManager.Application/SingBoxManager.Application.csproj" />
+    <Project Path="src/SingBoxManager.Infrastructure/SingBoxManager.Infrastructure.csproj" />
+    <Project Path="src/SingBoxManager.Cli/SingBoxManager.Cli.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SingBoxManager.UnitTests/SingBoxManager.UnitTests.csproj" />
+    <Project Path="tests/SingBoxManager.IntegrationTests/SingBoxManager.IntegrationTests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>sbm</AssemblyName>
+    <RootNamespace>SingBoxManager.Cli</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/SingBoxManager.Application/SingBoxManager.Application.csproj" />
+    <ProjectReference Include="../../src/SingBoxManager.Infrastructure/SingBoxManager.Infrastructure.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="System.CommandLine" />
+    <PackageReference Include="Spectre.Console" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.Extensions.Logging" />
+  </ItemGroup>
+  <Target Name="RecordBundleMode" BeforeTargets="GetAssemblyAttributes">
+    <ItemGroup>
+      <AssemblyMetadata Include="SbmSingleFile" Value="$(PublishSingleFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

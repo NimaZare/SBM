@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/SingBoxManager.Domain/SingBoxManager.Domain.csproj" />
+    <ProjectReference Include="../../src/SingBoxManager.Application/SingBoxManager.Application.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../../deploy/*" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

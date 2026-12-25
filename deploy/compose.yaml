@@ -1,0 +1,60 @@
+name: sbm
+services:
+  singbox-blue:
+    image: ghcr.io/sagernet/sing-box:v1.14.10@sha256:b9ae4fd0fc4fee5ee15d660ee6f7d9d1fa9865a18ce6012377e62e39482ce3fa
+    command: ["run", "-c", "/etc/sing-box/config.json"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ./sing-box-blue:/etc/sing-box:ro
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid,nodev
+    networks: [backend]
+    logging:
+      driver: none
+  singbox-green:
+    image: ghcr.io/sagernet/sing-box:v1.14.10@sha256:b9ae4fd0fc4fee5ee15d660ee6f7d9d1fa9865a18ce6012377e62e39482ce3fa
+    command: ["run", "-c", "/etc/sing-box/config.json"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ./sing-box-green:/etc/sing-box:ro
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid,nodev
+    networks: [backend]
+    logging:
+      driver: none
+  caddy:
+    command: ["caddy", "run", "--config", "/etc/caddy/active.Caddyfile", "--adapter", "caddyfile"]
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "80:80/tcp"
+      - "443:443/tcp"
+    volumes:
+      - ./caddy:/etc/caddy:ro
+      - ./website:/srv/site:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid,nodev
+    networks: [backend]
+    logging:
+      driver: local
+      options:
+        max-size: "5m"
+        max-file: "2"
+networks:
+  backend:
+    driver: bridge
+volumes:
+  caddy_data:
+  caddy_config:

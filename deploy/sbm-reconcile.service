@@ -1,0 +1,16 @@
+[Unit]
+Description=Reconcile SBM user access
+After=docker.service network-online.target
+Wants=network-online.target
+ConditionPathExists=/var/lib/sbm/sbm.db
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/sbm reconcile
+UMask=0077
+TimeoutStartSec=600
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/etc/sbm
+Environment=DOTNET_BUNDLE_EXTRACT_BASE_DIR=/var/lib/sbm/bundle

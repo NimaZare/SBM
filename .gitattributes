@@ -1,0 +1,9 @@
+* text=auto
+*.cs text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.timer text eol=lf
+*.service text eol=lf
+Caddyfile text eol=lf
+*.sh text eol=lf
+*.html text eol=lf

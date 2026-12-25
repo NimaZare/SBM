@@ -1,0 +1,67 @@
+name: SBM checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet restore --locked-mode
+      - run: dotnet build --no-restore -c Release
+      - run: dotnet test -c Release --no-build --filter "Category!=External"
+      - run: dotnet run --project src/SingBoxManager.Cli --no-build -c Release -- --sandbox demo
+      - if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          bash tests/installer.sh
+          bash tests/bootstrap.sh
+          dotnet run --project src/SingBoxManager.Cli --no-build -c Release -- about | grep -F nimazare.ir
+          dotnet run --project src/SingBoxManager.Cli --no-build -c Release -- --sandbox status | grep -F PASSED
+          docker compose -f deploy/compose.yaml config --quiet
+          mkdir -p "$RUNNER_TEMP/sbm-tests"
+          cd "$RUNNER_TEMP/sbm-tests"
+          curl -fsSL https://github.com/SagerNet/sing-box/releases/download/v1.14.10/sing-box-1.14.10-linux-amd64.tar.gz -o sb.tgz
+          curl -fsSL https://github.com/caddyserver/caddy/releases/download/v2.11.9/caddy_2.11.9_linux_amd64.tar.gz -o caddy.tgz
+          echo "735c69efe07748af75f29ab5cb6c75b233980cc8591cb8439b037e2d1d1d00ef  sb.tgz" | sha256sum -c -
+          echo "5b8cb7faf8726a2028ad96a66e54e6e81e8f361bc6175e5d22bbd997cc5177fb  caddy.tgz" | sha256sum -c -
+          tar xzf sb.tgz --strip-components=1
+          tar xzf caddy.tgz caddy
+          export SBM_CADDY="$PWD/caddy" SBM_SINGBOX="$PWD/sing-box"
+          cd "$GITHUB_WORKSPACE"
+          dotnet test tests/SingBoxManager.IntegrationTests --no-build -c Release --filter "Category=External"
+      - if: runner.os == 'Linux'
+        run: bash test-recovery.sh
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          dotnet-version: 10.0.x
+      - name: Build and publish verified Linux release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/.*<Version>\([^<]*\)<\/Version>.*/\1/p' Directory.Build.props)
+          [[ "$GITHUB_REF_NAME" == "v$version" ]]
+          bash packaging/build.sh
+          bash packaging/render.sh "$version"
+          gh release create "$GITHUB_REF_NAME" "artifacts/SBM-v$version-linux-x64.zip" "artifacts/SBM-v$version-linux-x64.zip.sha256" artifacts/install.sh --verify-tag --title "SBM v$version" --notes-file artifacts/notes.md

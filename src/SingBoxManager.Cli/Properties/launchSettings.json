@@ -1,0 +1,16 @@
+{
+  "profiles": {
+    "SBM local demo": {
+      "commandName": "Project",
+      "commandLineArgs": "--sandbox demo"
+    },
+    "SBM local status": {
+      "commandName": "Project",
+      "commandLineArgs": "--sandbox status"
+    },
+    "SBM help": {
+      "commandName": "Project",
+      "commandLineArgs": "--help"
+    }
+  }
+}

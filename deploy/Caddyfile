@@ -1,0 +1,38 @@
+{
+	admin 127.0.0.1:2019
+	servers {
+		protocols h1 h2
+	}
+}
+__DOMAIN__ {
+	header {
+		-Server
+		Cache-Control "no-store"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"
+	}
+	@vless {
+		path /vless
+		header Upgrade websocket
+	}
+	@trojan {
+		path /trojan
+		header Upgrade websocket
+	}
+	handle @vless {
+		reverse_proxy singbox:10001 {
+			stream_close_delay 5m
+		}
+	}
+	handle @trojan {
+		reverse_proxy singbox:10002 {
+			stream_close_delay 5m
+		}
+	}
+	handle {
+		root * /srv/site
+		rewrite * /index.html
+		file_server
+	}
+}
