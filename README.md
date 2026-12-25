@@ -1,0 +1,73 @@
+# SBM · Sing-box Manager v0.2.3
+
+A C#/.NET 10 single-host CLI for Ubuntu Server 22.04/24.04 x64 with Docker Compose, Caddy and pinned stable sing-box 1.14.10. VLESS and Trojan over WebSocket + TLS, a static HTTPS fallback, independent credentials and a full mobile TUN JSON profile. CLI prints two standard links; only the JSON file is stored per active user.
+
+## Install and upgrade
+
+[نصب کامل سرور از صفر](README.install.fa.md) · [ارتقای سرور موجود](UPGRADE.fa.md)
+
+For a clean Ubuntu x64 host, copy the one-command installer from the trusted GitHub Release notes into an interactive root Bash session. The command downloads the full script to a private temporary file, rejects unsuccessful or empty downloads, verifies the installer SHA-256 against the trusted release notes, then executes it. The tag workflow fills the repository, version and ZIP digest into the release installer. The root install.sh is its source template. The offline installer inside the binary ZIP does not configure UFW. Existing servers should use the upgrade guide. Keep the SSH session open until a second login succeeds.
+
+## Daily management
+
+```bash
+sbm status
+```
+
+```bash
+sbm doctor
+```
+
+```bash
+sbm public-check
+```
+
+```bash
+sbm user list
+```
+
+```bash
+sbm --help
+```
+
+See the installation guide for adding users, exporting client profiles and backups. Never share real client links, JSON credentials, server databases, encryption keys, or backups publicly. Keep server state outside the source tree. Fresh installation defaults to the generic user `alpha`; the domain and SSH port are provided interactively.
+
+## Blue-green
+
+New membership is staged in the inactive core, both upstream WebSocket routes are checked, and Caddy reloads without restarting the web container. Existing connections on the old slot have a bounded five-minute drain. Rapid successive edits may wait for that drain; revocation stops generations containing removed credentials immediately, which may interrupt other sessions. Changing the domain, deployment assets or container images can interrupt sessions, and a crash or network error can still cause interruption. The reconciliation timer removes the retired container and its slot config on the first tick after the deadline (normally within 60 seconds). The Caddy administration endpoint binds only to container loopback and is not published.
+
+## CDN
+
+Both direct DNS and a CDN proxy hostname are supported by the DNS preflight. Use encrypted HTTPS to the origin with certificate validation, preserve the hostname, enable WebSockets on /vless and /trojan, and bypass caching and edge challenges for those paths and /.well-known/acme-challenge/*. For initial issuance, use DNS-only temporarily if the CDN does not pass HTTP ACME challenges, then turn the cloud back on. Caddy must be able to renew its origin certificate. Run sbm public-check after enabling the CDN; sbm doctor checks origin TLS and WebSocket paths directly. Validate the configuration on your own domain and client; an origin health check alone does not establish CDN or end-to-end connectivity.
+
+## Development
+
+Open `SingBoxManager.slnx` using .NET 10 and Visual Studio. The CI runs unit and integration tests on Windows and Ubuntu, installer simulations, network tests and the isolated Docker blue-green recovery test on Ubuntu. Passing automated tests does not establish a successful production VPS installation or CDN deployment.
+
+```bash
+dotnet restore --locked-mode
+```
+
+```bash
+dotnet build --no-restore -c Release
+```
+
+```bash
+dotnet test -c Release --no-build --filter "Category!=External"
+```
+
+For optional local loopback validation on Linux x64/WSL with the .NET SDK, run the supplied test script. For Docker recovery use the separate isolated recovery script on a test host with Docker and Compose.
+
+```bash
+bash test-wsl.sh
+```
+
+```bash
+bash test-recovery.sh
+```
+
+See [release notes](RELEASE.md) for version changes.
+
+## Credits
+
+Created and developed by [Nima Zare](https://nimazare.ir/).
