@@ -8,7 +8,7 @@ version=$(sed -n 's/.*<Version>\([^<]*\)<\/Version>.*/\1/p' Directory.Build.prop
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 mkdir -p artifacts "$stage/srcroot" "$stage/release"
-tar --exclude=bin --exclude=obj -cf - src deploy Directory.Build.props Directory.Packages.props NuGet.Config global.json | tar -C "$stage/srcroot" -xf -
+tar --exclude=bin --exclude=obj -cf - src deploy install.sh Directory.Build.props Directory.Packages.props NuGet.Config global.json | tar -C "$stage/srcroot" -xf -
 cd "$stage/srcroot"
 dotnet publish src/SingBoxManager.Cli -m:1 -r linux-x64 -c Release --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishTrimmed=false -o "$stage/bin"
 runtime=$(dirname "$(readlink -f "$(command -v dotnet)")")

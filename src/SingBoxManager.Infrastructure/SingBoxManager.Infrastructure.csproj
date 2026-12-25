@@ -9,5 +9,7 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="../../deploy/*" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../install.sh" LogicalName="install.sh" />
+    <InternalsVisibleTo Include="SingBoxManager.UnitTests" />
   </ItemGroup>
 </Project>

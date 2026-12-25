@@ -118,10 +118,10 @@ ActionFor(Group(root, "demo", "Create an isolated example with two users."), (m,
     foreach (var user in m.State.Live(DateTimeOffset.UtcNow).Users) Output(m, user.Name);
 });
 
-var upgrade = Group(root, "upgrade", "Upgrade from a trusted local release ZIP.");
+var upgrade = Group(root, "upgrade", "Upgrade automatically to the latest stable version or supply a local ZIP.");
 var package = new Argument<string?>("package") { Arity = ArgumentArity.ZeroOrOne };
 upgrade.Arguments.Add(package);
-upgrade.SetAction(parse => { try { Upgrader.Run(parse.GetValue(package)); return 0; } catch (Exception e) { Console.Error.WriteLine(e is SbmException ? e.Message : "Upgrade failed: " + e.GetType().Name); return 1; } });
+upgrade.SetAction(parse => { try { if (parse.GetValue(sandbox)) throw new SbmException("Upgrade is unavailable in sandbox mode."); Upgrader.Run(parse.GetValue(package)); return 0; } catch (Exception e) { Console.Error.WriteLine(e is SbmException ? e.Message : "Upgrade failed: " + e.GetType().Name); return 1; } });
 
 ActionFor(Group(root, "upgrade-apply", "Internal release migration hook."), (m, services, local, _) =>
 {
@@ -265,4 +265,15 @@ ActionFor(Group(root, "update", "Refresh pinned images and apply the bundled con
     m.Rebuild();
     Console.WriteLine("Bundled version applied.");
 });
+if (args.Length == 0 && !Console.IsInputRedirected && !Console.IsOutputRedirected)
+{
+    var selection = AnsiConsole.Prompt(new SelectionPrompt<string>()
+        .Title($"[bold aqua]SBM v{version}[/]  Choose an action")
+        .AddChoices("Status", "Doctor", "Upgrade to latest (sbm upgrade)", "All commands", "Exit"));
+    if (selection == "Exit") return 0;
+    args = [selection switch
+    {
+        "Status" => "status", "Doctor" => "doctor", "Upgrade to latest (sbm upgrade)" => "upgrade", _ => "--help"
+    }];
+}
 return root.Parse(args.Length == 0 ? ["--help"] : args).Invoke();

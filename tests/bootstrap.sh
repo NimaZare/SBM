@@ -10,22 +10,15 @@ cp packaging/{render,bootstrap-command}.sh "$work/render/packaging/"
 printf 'test release\n' > "$work/render/artifacts/SBM-v$version-linux-x64.zip"
 GITHUB_REPOSITORY=OWNER/SBM bash "$work/render/packaging/render.sh" "$version"
 installer_sha=$(sha256sum "$work/render/artifacts/install.sh" | cut -d' ' -f1)
-python3 - <<'PYDOC'
-from pathlib import Path
-import re, shlex, subprocess
-commands = []
-for name in ("README.md", "README.fa.md"):
-    lines = Path(name).read_text().splitlines()
-    commands.append(next(line for line in lines if line.startswith("bash -c ") and "curl --proto" in line))
-assert commands[0] == commands[1], "Installer commands differ"
-args = shlex.split(commands[0])
-assert len(args) == 6 and args[:2] == ["bash", "-c"] and args[3] == "_"
-match = re.fullmatch(r"https://github\.com/([A-Za-z0-9_-]+/[A-Za-z0-9_.-]+)/releases/download/v(\d+\.\d+\.\d+)/install\.sh", args[4])
-assert match and re.fullmatch(r"[0-9a-f]{64}", args[5])
-expected = subprocess.check_output(["bash", "packaging/bootstrap-command.sh", *match.groups(), "curl", args[5]], text=True).strip()
-assert commands[0] == expected, "README installer differs from generated command"
-print("Both README installer commands match the generator.")
-PYDOC
+short='bash <(curl -fsSL https://raw.githubusercontent.com/NimaZare/SBM/main/install.sh)'
+wget_short='bash <(wget -qO- https://raw.githubusercontent.com/NimaZare/SBM/main/install.sh)'
+grep -Fxq "$wget_short" README.md
+grep -Fxq "$wget_short" README.fa.md
+grep -Fxq "${wget_short/NimaZare/OWNER}" "$work/render/artifacts/notes.md"
+grep -Fxq "$short" README.md
+grep -Fxq "$short" README.fa.md
+grep -Fxq "${short/NimaZare/OWNER}" "$work/render/artifacts/notes.md"
+(cd "$work/render/artifacts" && sha256sum -c latest.sha256)
 export TMPDIR="$work/tmp" PATH="$work/bin:$PATH" SBM_MARKER="$work/marker" SBM_PAYLOADS="$work/payloads"
 cat > "$SBM_PAYLOADS/valid" <<'PAYLOAD'
 read -r value

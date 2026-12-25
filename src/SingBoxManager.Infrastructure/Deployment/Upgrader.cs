@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
-using System.Reflection;
 
 namespace SingBoxManager.Infrastructure;
 
@@ -95,14 +94,25 @@ public static class Upgrader
     public static void Run(string? package)
     {
         Installer.RequireHost();
-        if (Environment.ProcessPath != Target || !File.Exists(Layout.Server.Database))
+        var staged = Environment.GetEnvironmentVariable("SBM_STAGED_UPGRADE") == "1" && package != null;
+        if ((!staged && Environment.ProcessPath != Target) || !File.Exists(Layout.Server.Database))
             throw new SbmException("Use the installed SBM on an initialized server.");
-        if (string.IsNullOrWhiteSpace(package))
+        if (package == null)
         {
-            Console.Write("Trusted release ZIP path: ");
-            package = Console.ReadLine();
+            // Share the exact release discovery and integrity checks with the one-line installer.
+            var start = new ProcessStartInfo("/bin/bash") { UseShellExecute = false, WorkingDirectory = "/" };
+            start.Environment.Clear();
+            start.Environment["PATH"] = "/usr/sbin:/usr/bin:/sbin:/bin";
+            start.Environment["HOME"] = "/root";
+            start.ArgumentList.Add("-c");
+            start.ArgumentList.Add(Assets.Read("install.sh"));
+            start.ArgumentList.Add("sbm-upgrade");
+            start.ArgumentList.Add("--upgrade-only");
+            using var child = Process.Start(start) ?? throw new SbmException("Cannot launch updater.");
+            child.WaitForExit();
+            if (child.ExitCode != 0) throw new SbmException("Automatic upgrade failed. See diagnostics above.");
+            return;
         }
-        if (string.IsNullOrWhiteSpace(package)) throw new SbmException("A release ZIP is required.");
         package = Path.GetFullPath(package);
         if (!File.Exists(package)) throw new SbmException("Release ZIP not found. Upload it and its checksum first.");
         var sidecar = package + ".sha256";
@@ -111,26 +121,57 @@ public static class Upgrader
         if (!File.Exists(sidecar) || new FileInfo(sidecar).Length > 1024) throw new SbmException("Place the trusted .zip.sha256 file beside the ZIP.");
         var fields = File.ReadAllText(sidecar).Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (fields.Length != 2 || fields[1] != Path.GetFileName(package)) throw new SbmException("Invalid release checksum file.");
-        var assembly = Assembly.GetEntryAssembly()!.GetName().Version!;
-        var release = ReadRelease(package, fields[0], new Version(assembly.Major, assembly.Minor, assembly.Build));
         using var gate = UpgradeGate.Enter(true);
+        LocalFiles.CheckParents(Target);
+        LocalFiles.Check(Target, directory: false);
+        var installed = RunCli(Target, 30, "--version").Split('+')[0];
+        if (!Version.TryParse(installed, out var current) || current.Build < 0 || current.Revision >= 0)
+            throw new SbmException("Cannot identify the installed version.");
+        var release = ReadRelease(package, fields[0], current);
         var paths = Layout.Server;
-        var runner = new ProcessRunner();
-        var backup = Path.Combine("/root", "sbm-upgrade-" + Guid.NewGuid().ToString("N"));
+        Apply(paths, Target, "/etc/systemd/system", "/root", release, new ProcessRunner());
+    }
+
+    internal static void Apply(Layout paths, string targetFile, string unitRoot, string recoveryRoot,
+        (Version Version, byte[] Binary) release, ICommandRunner runner)
+    {
+        var backup = Path.Combine(recoveryRoot, "sbm-upgrade-" + Guid.NewGuid().ToString("N"));
         SafeFiles.Folder(backup);
         var candidate = Path.Combine(backup, "candidate");
-        SafeFiles.Write(candidate, release.Binary, Executable);
-        var actual = RunCli(candidate, 30, "--version").Split('+')[0];
-        if (actual != release.Version.ToString()) throw new SbmException("Release version does not match executable.");
+        var standby = targetFile + ".rollback-" + Guid.NewGuid().ToString("N");
         var timerPaused = false;
         var swapped = false;
         try
         {
+            SafeFiles.Write(candidate, release.Binary, Executable);
+            var actual = RunCli(candidate, 30, "--version").Split('+')[0];
+            if (actual != release.Version.ToString()) throw new SbmException("Release version does not match executable.");
+            File.Delete(candidate);
+            // Reserve the rollback executable on the same filesystem before changing anything.
+            SafeFiles.Write(standby, File.ReadAllBytes(targetFile), Executable);
             runner.Run("/usr/bin/systemctl", 30, "is-active", "--quiet", "sbm-reconcile.timer");
             timerPaused = true;
             runner.Run("/usr/bin/systemctl", 30, "stop", "sbm-reconcile.timer");
-            RunCli(Target, 180, "doctor");
-            // Close SQLite before copying the physical rollback snapshot.
+            RunCli(targetFile, 180, "doctor");
+            // Capture the closed database before any new-version code can migrate it.
+            using (paths.Acquire())
+            {
+                foreach (var name in new[] { "sbm.db", "sbm.db-wal", "sbm.db-shm", "sbm.db-journal" })
+                {
+                    var original = Path.Combine(paths.Data, name);
+                    if (File.Exists(original)) SafeFiles.Write(Path.Combine(backup, name), File.ReadAllBytes(original));
+                }
+                SafeFiles.Write(Path.Combine(backup, "master.key"), File.ReadAllBytes(paths.Key));
+                SafeFiles.Write(Path.Combine(backup, "previous-sbm"), File.ReadAllBytes(targetFile), Executable);
+                foreach (var unit in new[] { "sbm-reconcile.service", "sbm-reconcile.timer" })
+                {
+                    var oldUnit = Path.Combine(unitRoot, unit);
+                    SafeFiles.NoLinks(oldUnit);
+                    SafeFiles.Write(Path.Combine(backup, unit), File.ReadAllBytes(oldUnit));
+                }
+            }
+            Console.WriteLine("Recovery snapshot: " + backup);
+            swapped = true;
             using (var operation = paths.Acquire())
             using (var vault = new Vault(paths))
             using (var store = new SqliteStore(paths, vault))
@@ -141,27 +182,14 @@ public static class Upgrader
                 SafeFiles.Write(Path.Combine(backup, "backup-passphrase"), pass);
                 SafeFiles.Write(Path.Combine(backup, "backup-location"), encrypted);
             }
-            foreach (var name in new[] { "sbm.db", "sbm.db-wal", "sbm.db-shm" })
-            {
-                var original = Path.Combine(paths.Data, name);
-                if (File.Exists(original)) SafeFiles.Write(Path.Combine(backup, name), File.ReadAllBytes(original));
-            }
-            SafeFiles.Write(Path.Combine(backup, "master.key"), File.ReadAllBytes(paths.Key));
-            SafeFiles.Write(Path.Combine(backup, "previous-sbm"), File.ReadAllBytes(Target), Executable);
-            foreach (var unit in new[] { "sbm-reconcile.service", "sbm-reconcile.timer" })
-            {
-                var oldUnit = Path.Combine("/etc/systemd/system", unit);
-                SafeFiles.NoLinks(oldUnit);
-                SafeFiles.Write(Path.Combine(backup, unit), File.ReadAllBytes(oldUnit));
-            }
-            swapped = true;
-            SafeFiles.Write(Target, release.Binary, Executable);
-            RunCli(Target, 900, "upgrade-apply");
-            Console.WriteLine(RunCli(Target, 180, "status"));
+            SafeFiles.Write(targetFile, release.Binary, Executable);
+            RunCli(targetFile, 900, "upgrade-apply");
+            Console.WriteLine(RunCli(targetFile, 180, "status"));
             runner.Run("/usr/bin/systemctl", 30, "start", "sbm-reconcile.timer");
+            runner.Run("/usr/bin/systemctl", 30, "is-active", "--quiet", "sbm-reconcile.timer");
             timerPaused = false;
+            Console.WriteLine("Upgrade complete: " + release.Version);
             swapped = false;
-            Console.WriteLine("Upgrade complete: " + release.Version + ". Recovery snapshot: " + backup);
         }
         catch
         {
@@ -169,6 +197,7 @@ public static class Upgrader
             {
                 try
                 {
+                    File.Move(standby, targetFile, true);
                     using (var operation = paths.Acquire())
                     {
                         foreach (var name in new[] { "sbm.db-wal", "sbm.db-shm", "sbm.db-journal", "sbm.db" })
@@ -179,14 +208,17 @@ public static class Upgrader
                             else File.Delete(target);
                         }
                         SafeFiles.Write(paths.Key, File.ReadAllBytes(Path.Combine(backup, "master.key")));
-                        SafeFiles.Write(Target, File.ReadAllBytes(Path.Combine(backup, "previous-sbm")), Executable);
+                        SafeFiles.Write(paths.Journal, "pending-v1");
                         foreach (var unit in new[] { "sbm-reconcile.service", "sbm-reconcile.timer" })
-                            SafeFiles.Write(Path.Combine("/etc/systemd/system", unit), File.ReadAllBytes(Path.Combine(backup, unit)),
+                            SafeFiles.Write(Path.Combine(unitRoot, unit), File.ReadAllBytes(Path.Combine(backup, unit)),
                                 SafeFiles.Private | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
                     }
                     runner.Run("/usr/bin/systemctl", 30, "daemon-reload");
-                    RunCli(Target, 900, "reconcile");
-                    RunCli(Target, 180, "doctor");
+                    RunCli(targetFile, 900, "reconcile");
+                    RunCli(targetFile, 180, "doctor");
+                    runner.Run("/usr/bin/systemctl", 30, "start", "sbm-reconcile.timer");
+                    runner.Run("/usr/bin/systemctl", 30, "is-active", "--quiet", "sbm-reconcile.timer");
+                    timerPaused = false;
                     Console.Error.WriteLine("Previous version restored.");
                 }
                 catch { throw new SbmException("Automatic rollback incomplete. Keep the recovery snapshot: " + backup); }
@@ -195,8 +227,16 @@ public static class Upgrader
         }
         finally
         {
-            if (timerPaused) runner.Run("/usr/bin/systemctl", 30, "start", "sbm-reconcile.timer");
-            File.Delete(candidate);
+            if (timerPaused)
+            {
+                try { runner.Run("/usr/bin/systemctl", 30, "start", "sbm-reconcile.timer"); }
+                catch { Console.Error.WriteLine("Check the reconcile timer. Recovery directory: " + backup); }
+            }
+            foreach (var temporary in new[] { candidate, standby })
+            {
+                try { File.Delete(temporary); }
+                catch { Console.Error.WriteLine("Could not remove temporary file: " + temporary); }
+            }
         }
     }
 }
